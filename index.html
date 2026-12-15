@@ -191,6 +191,7 @@
         <div id="srcShinkoku">
           <p class="sub-title" style="margin:4px 0 4px;">欄の番号は令和7年分以降の第一表です</p>
           <div class="row"><label for="goukei">⑫ 合計所得金額<span class="req">必須</span><span class="hint">「所得金額等」の合計</span></label><div class="field"><input type="number" id="goukei" min="0" value="0"><span class="unit">円</span></div></div>
+          <div class="row"><label for="kKoujoSum">所得から差し引かれる金額の合計<span class="hint">課税される所得金額が0円のときだけ入力（第一表で、㉛の1つ前の欄）</span></label><div class="field"><input type="number" id="kKoujoSum" min="0" placeholder="任意"><span class="unit">円</span></div></div>
           <div class="row"><label for="kazei">㉛ 課税される所得金額<span class="req">必須</span><span class="hint">「税金の計算」の一番上</span></label><div class="field"><input type="number" id="kazei" min="0" value="0"><span class="unit">円</span></div></div>
         </div>
         <div id="srcGensen" style="display:none;">
@@ -373,7 +374,13 @@ function calc(i){
   const sa = {};
   for(const [k,[t,j]] of Object.entries(pairs)) sa[k] = Math.max(0, t - j);
   const saTotal = Object.values(sa).reduce((a,b)=>a+b,0);
-  const kazeiJ = chopSen(i.kazei + saTotal);
+  // 住民税の課税所得 ＝ 所得 − 住民税の所得控除 ＝ 所得 − 所得税の所得控除の合計 + 差の合計。
+  // 所得税の課税所得が0円のとき（所得控除が所得を上回るとき）は、課税所得に差を足すと、余った控除が失われて多く出るため、控除の合計から求める。
+  let kazeiBase = i.kazei + saTotal;
+  if(i.mode==='gensen') kazeiBase = i.gKyuyo - i.gKoujo + saTotal;
+  else if(i.kazei===0 && i.koujoSum!=null) kazeiBase = g - i.koujoSum + saTotal;
+  const kazeiJ = chopSen(Math.max(0, kazeiBase));
+  if(i.mode==='shinkoku' && i.kazei===0 && g>0 && i.koujoSum==null) notes.push("課税される所得金額が0円のため、住民税は表示より少なくなる場合があります。「所得から差し引かれる金額の合計」を入れると、正確になります。");
 
   // 非課税判定
   const ninzu = 1 + (hai.doitsu ? 1 : 0) + F.ippan + F.tokutei + F.rojin + F.dokyo + F.nensho;
@@ -454,7 +461,7 @@ $('srcToggle').addEventListener('click', e=>{
 });
 function readInputs(){
   return {
-    mode: srcMode(), nenbun: parseInt($('nenbun').value), kKiso: nOrNull('kKiso'),
+    mode: srcMode(), nenbun: parseInt($('nenbun').value), kKiso: nOrNull('kKiso'), koujoSum: nOrNull('kKoujoSum'),
     goukei: srcMode()==='gensen' ? n('gKyuyo') : n('goukei'),
     kazei: srcMode()==='gensen' ? chopSen(Math.max(0, n('gKyuyo') - n('gKoujo'))) : n('kazei'),
     gKyuyo: n('gKyuyo'), gKoujo: n('gKoujo'),
